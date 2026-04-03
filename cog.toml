@@ -1,0 +1,34 @@
+branch_whitelist = ["main"]
+ignore_merge_commits = true
+tag_prefix = "v"
+
+pre_bump_hooks = [
+  "cog check",
+  "go test ./...",
+  "go build ./...",
+  "golangci-lint fmt --diff",
+  "golangci-lint run ./...",
+  "nix fmt -- --ci flake.nix",
+  "statix check .",
+  "nix flake check",
+]
+
+[changelog]
+path = "CHANGELOG.md"
+template = ".github/cocogitto/changelog.md.tera"
+remote = "github.com"
+owner = "ryo-morimoto"
+repository = "devmon"
+
+[commit_types]
+feat = { changelog_title = "Features", order = 0, bump_minor = true }
+fix = { changelog_title = "Bug Fixes", order = 1, bump_patch = true }
+perf = { changelog_title = "Performance", order = 2, bump_patch = true }
+docs = { changelog_title = "Documentation", order = 10 }
+refactor = { changelog_title = "Refactoring", order = 11 }
+test = { changelog_title = "Tests", order = 12 }
+build = { changelog_title = "Build System", order = 13 }
+ci = { changelog_title = "CI", order = 14 }
+chore = { changelog_title = "Chores", order = 15 }
+style = { changelog_title = "Style", order = 16 }
+revert = { changelog_title = "Reverts", order = 17 }

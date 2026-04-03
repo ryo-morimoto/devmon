@@ -1,0 +1,56 @@
+{% import "macros" as macros -%}
+{% set has_other = false -%}
+{% for type_group in commits | group_by_type -%}
+{% set type = type_group.0 -%}
+{% if type != "Features" and type != "Bug Fixes" and type != "Performance" and type != "feat" and type != "fix" and type != "perf" -%}
+{% set_global has_other = true -%}
+{% endif -%}
+{% endfor -%}
+## {{ version.tag | default(value=version.id) }} - {{ date }}
+
+{% for type_group in commits | group_by_type -%}
+{% set type = type_group.0 -%}
+{% if type == "Features" or type == "feat" -%}
+### Features
+
+{% for commit in type_group.1 -%}
+{{ macros::remote(commit=commit) }}{% if commit.breaking_change %} **BREAKING**{% endif %}
+{% endfor %}
+
+{% endif -%}
+{% if type == "Bug Fixes" or type == "fix" -%}
+### Bug Fixes
+
+{% for commit in type_group.1 -%}
+{{ macros::remote(commit=commit) }}{% if commit.breaking_change %} **BREAKING**{% endif %}
+{% endfor %}
+
+{% endif -%}
+{% if type == "Performance" or type == "perf" -%}
+### Performance
+
+{% for commit in type_group.1 -%}
+{{ macros::remote(commit=commit) }}{% if commit.breaking_change %} **BREAKING**{% endif %}
+{% endfor %}
+
+{% endif -%}
+{% endfor -%}
+{% if has_other -%}
+<details>
+<summary>Other changes</summary>
+
+{% for type_group in commits | group_by_type -%}
+{% set type = type_group.0 -%}
+{% if type != "Features" and type != "Bug Fixes" and type != "Performance" and type != "feat" and type != "fix" and type != "perf" -%}
+#### {{ type }}
+
+{% for commit in type_group.1 -%}
+{{ macros::remote(commit=commit) }}{% if commit.breaking_change %} **BREAKING**{% endif %}
+{% endfor %}
+
+{% endif -%}
+{% endfor -%}
+</details>
+{% endif -%}
+
+---

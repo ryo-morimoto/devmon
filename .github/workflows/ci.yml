@@ -1,0 +1,36 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6.0.2
+        with:
+          fetch-depth: 0
+
+      - name: Install Nix
+        uses: DeterminateSystems/determinate-nix-action@v3.13.2
+
+      - name: Run verification suite
+        run: |
+          nix develop --command sh -c '
+            cog check
+            go test ./...
+            go build ./...
+            golangci-lint fmt --diff
+            golangci-lint run ./...
+            nix fmt -- --ci flake.nix
+            statix check .
+            nix flake check
+          '

@@ -1,0 +1,13 @@
+.direnv/
+.env
+.env.*
+.gocache/
+.gomodcache/
+.idea/
+.vscode/
+coverage.out
+dist/
+result
+result-*
+*.key
+*.pem
