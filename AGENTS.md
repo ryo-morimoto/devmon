@@ -35,6 +35,7 @@ nix flake check
 - commits: Conventional Commits を hook で強制し、手元の補助ツールとして Cocogitto を devShell に入れる
 - release: `main` から maintainer が手動で `cog bump --auto` を実行して release し、tag は `v0.1.0` 形式、`0.x` の breaking change は minor 扱い、release note は `feat` / `fix` / `perf` を主表示して他は `<details>` に畳む
 - packaging: `buildGoModule` を使い、`ldflags = ["-s" "-w"]` の軽量バイナリを優先する
+- platform/runtime: NixOS を主開発環境にしつつ、CLI と CI は Linux/macOS/Windows で動くことを優先し、`CHROME_PATH` の明示指定を優先しながら主要ブラウザ実行ファイルへの fallback も持つ
 
 ## 未確定ドメイン（U）
 

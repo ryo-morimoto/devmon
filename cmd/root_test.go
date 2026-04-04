@@ -14,7 +14,7 @@ func TestNewRootCmdRegistersPlannedSubcommands(t *testing.T) {
 		got = append(got, subcommand.Name())
 	}
 
-	want := []string{"attach", "errors", "logs", "measure", "score", "start"}
+	want := []string{"attach", "doctor", "errors", "logs", "measure", "score", "start"}
 	if !slices.Equal(got, want) {
 		t.Fatalf("unexpected command tree: got %v want %v", got, want)
 	}
