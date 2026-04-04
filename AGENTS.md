@@ -10,17 +10,15 @@ Go + Nix で dev server monitor を育てるリポジトリ。現時点では `P
 
 - Go CLI の骨格は `main.go` と `cmd/`
 - Nix の開発環境と packaging は `flake.nix`
-- ローカル品質ゲートは `lefthook.yml`
+- ローカル品質ゲートは `prek.toml`
 - CI と自動更新は `.github/workflows/`
 
 ## 開発コマンド
 
 ```bash
 nix develop
-nix develop --command lefthook install
-go test ./...
-go build ./...
-golangci-lint run ./...
+nix develop --command prek install
+just verify
 nix flake check
 ```
 
@@ -33,7 +31,7 @@ nix flake check
 
 ## 選好ログ（L）
 
-- bootstrap/tooling: Go CLI は Cobra、開発環境は Nix Flakes、hooks は Lefthook、静的解析は golangci-lint、secret scan は Gitleaks、依存更新は Dependabot と `update-flake-lock` を使う
+- bootstrap/tooling: Go CLI は Cobra、開発環境は Nix Flakes、hooks は Prek、静的解析は golangci-lint、secret scan は Gitleaks、依存更新は Dependabot と `update-flake-lock` を使う
 - commits: Conventional Commits を hook で強制し、手元の補助ツールとして Cocogitto を devShell に入れる
 - release: `main` から maintainer が手動で `cog bump --auto` を実行して release し、tag は `v0.1.0` 形式、`0.x` の breaking change は minor 扱い、release note は `feat` / `fix` / `perf` を主表示して他は `<details>` に畳む
 - packaging: `buildGoModule` を使い、`ldflags = ["-s" "-w"]` の軽量バイナリを優先する

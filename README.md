@@ -10,7 +10,7 @@ This repository is currently in bootstrap mode. The intended product and technic
 - Cobra command tree
 - Nix Flakes for development and packaging
 - Cocogitto for Conventional Commits tooling
-- Lefthook for local git hooks
+- Prek for local git hooks
 - golangci-lint for lint and formatting checks
 - Gitleaks for secret detection
 
@@ -18,10 +18,8 @@ This repository is currently in bootstrap mode. The intended product and technic
 
 ```bash
 nix develop
-nix develop --command lefthook install
-go test ./...
-go build ./...
-nix flake check
+nix develop --command prek install
+just verify
 ```
 
 ## Current Commands
@@ -39,8 +37,8 @@ go run . score --help
 
 ## Quality Gates
 
-- `lefthook` runs format, lint, commit message validation, and pre-push verification
-- hooks and CI run the same verification command set directly
+- `prek` runs format, lint, commit message validation, and pre-push verification
+- `justfile` is the single source of truth for local and CI verification commands
 - `nix flake check` validates packaging and Nix-side checks
 - GitHub Actions runs verification, secret scanning, and lockfile refresh automation
 
@@ -67,6 +65,7 @@ cmd/                  Cobra command scaffold
 .github/workflows/    CI, secret scan, lockfile automation
 PLAN.md               Product and implementation plan
 flake.nix             Development shell, checks, package definition
+prek.toml             Local git hook configuration
 ```
 
 ## Verification

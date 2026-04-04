@@ -1,0 +1,96 @@
+minimum_prek_version = "0.3.6"
+default_install_hook_types = ["pre-commit", "commit-msg", "pre-push"]
+
+[[repos]]
+repo = "local"
+
+[[repos.hooks]]
+id = "go-check"
+name = "go format + lint"
+language = "system"
+entry = "nix develop --command sh"
+args = [
+  "-c",
+  '''
+just fmt-go
+git add -u -- '*.go'
+just lint-go
+''',
+  "--",
+]
+files = "\\.go$"
+pass_filenames = false
+stages = ["pre-commit"]
+
+[[repos.hooks]]
+id = "nix-check"
+name = "nix format + lint"
+language = "system"
+entry = "nix develop --command sh"
+args = [
+  "-c",
+  '''
+just fmt-nix
+git add -u -- '*.nix'
+just lint-nix
+''',
+  "--",
+]
+files = "\\.nix$"
+pass_filenames = false
+stages = ["pre-commit"]
+
+[[repos.hooks]]
+id = "conventional-commits"
+name = "conventional commits"
+language = "system"
+entry = "nix develop --command sh"
+args = [
+  "-c",
+  '''
+first_line="$(head -n 1 "$1")"
+if printf '%s\n' "${first_line}" | grep -Eq '^(Merge |Revert "|fixup! |squash! )'; then
+  exit 0
+fi
+if printf '%s\n' "${first_line}" | grep -Eq '^(build|chore|ci|docs|feat|fix|perf|refactor|revert|style|test)(\([A-Za-z0-9._/-]+\))?!?: .+'; then
+  exit 0
+fi
+cat <<'EOF'
+Commit messages must follow Conventional Commits.
+
+Examples:
+  feat(cli): add start command scaffold
+  fix(nix): pin formatter check to flake output
+EOF
+exit 1
+''',
+  "--",
+]
+always_run = true
+stages = ["commit-msg"]
+
+[[repos.hooks]]
+id = "verify"
+name = "verify"
+language = "system"
+entry = "nix develop --command sh"
+args = [
+  "-c",
+  '''
+just verify
+''',
+  "--",
+]
+always_run = true
+pass_filenames = false
+stages = ["pre-push"]
+
+[[repos.hooks]]
+id = "secrets"
+name = "secret scan"
+language = "system"
+entry = "nix develop --command sh"
+args = ["-c", "gitleaks git --no-banner --redact .", "--"]
+always_run = true
+pass_filenames = false
+stages = ["pre-push"]

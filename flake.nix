@@ -88,11 +88,18 @@
             touch $out
           '';
 
-          lefthook = pkgs.runCommand "devmon-lefthook-check" { nativeBuildInputs = [ pkgs.lefthook ]; } ''
-            cd ${self}
-            lefthook validate
-            touch $out
-          '';
+          prek =
+            pkgs.runCommand "devmon-prek-check"
+              {
+                nativeBuildInputs = [ pkgs.prek ];
+                src = ./.;
+              }
+              ''
+                cd $src
+                export XDG_CACHE_HOME="$TMPDIR"
+                ${pkgs.just}/bin/just check-hooks
+                touch $out
+              '';
         }
       );
 
@@ -106,7 +113,8 @@
               go
               golangci-lint
               gopls
-              lefthook
+              just
+              prek
               nixfmt-tree
               statix
             ];
