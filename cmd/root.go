@@ -42,19 +42,12 @@ func NewRootCmd() *cobra.Command {
 		newStartCmd(),
 		newAttachCmd(),
 		newDoctorCmd(),
-		newMeasureCmd(),
 		newLogsCmd(),
 		newErrorsCmd(),
 		newScoreCmd(),
 	)
 
 	return cmd
-}
-
-func notImplementedRunner(commandName string) func(*cobra.Command, []string) error {
-	return func(cmd *cobra.Command, args []string) error {
-		return fmt.Errorf("%s is not implemented yet", commandName)
-	}
 }
 
 func mustMarkFlagRequired(cmd *cobra.Command, name string) {
@@ -64,13 +57,18 @@ func mustMarkFlagRequired(cmd *cobra.Command, name string) {
 }
 
 func writeOutput(cmd *cobra.Command, format string, value any) error {
+	writer := cmd.OutOrStdout()
+	if root := cmd.Root(); root != nil {
+		writer = root.OutOrStdout()
+	}
+
 	if format == "json" {
-		encoder := json.NewEncoder(cmd.OutOrStdout())
+		encoder := json.NewEncoder(writer)
 		encoder.SetIndent("", "  ")
 		return encoder.Encode(value)
 	}
 
-	_, err := fmt.Fprint(cmd.OutOrStdout(), value)
+	_, err := fmt.Fprint(writer, value)
 	if err != nil {
 		return err
 	}
@@ -78,7 +76,7 @@ func writeOutput(cmd *cobra.Command, format string, value any) error {
 		_ = stringer
 		return nil
 	}
-	_, err = fmt.Fprintln(cmd.OutOrStdout())
+	_, err = fmt.Fprintln(writer)
 	return err
 }
 
