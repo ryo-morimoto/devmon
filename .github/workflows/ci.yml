@@ -28,6 +28,9 @@ jobs:
             just verify
           '
 
+      - name: Run flake checks
+        run: nix flake check --print-build-logs
+
   build-matrix:
     name: build-matrix (${{ matrix.os }})
     runs-on: ${{ matrix.os }}

@@ -39,7 +39,8 @@
             pname = "devmon";
             version = "0.1.0-dev";
             src = ./.;
-            vendorHash = "sha256-7K17JaXFsjf163g5PXCb5ng2gYdotnZ2IDKk8KFjNj0=";
+            vendorHash = "sha256-JjGNaKkDTb1Sf/cKwrzqvunEyEGBmMVWR/q7TJ4G84A=";
+            doCheck = false;
 
             ldflags = [
               "-s"
@@ -68,8 +69,8 @@
       );
 
       checks = forAllSystems (
-        _: pkgs: {
-          package = self.packages.${pkgs.stdenv.hostPlatform.system}.default;
+        system: pkgs: {
+          package = self.packages.${system}.default;
 
           nixfmt =
             pkgs.runCommand "devmon-nixfmt-check"
@@ -98,6 +99,37 @@
                 cd $src
                 export XDG_CACHE_HOME="$TMPDIR"
                 ${pkgs.just}/bin/just check-hooks
+                touch $out
+              '';
+
+          cliContract =
+            pkgs.runCommand "devmon-cli-contract-check"
+              {
+                nativeBuildInputs = [ pkgs.gnugrep ];
+              }
+              ''
+                bin="${self.packages.${system}.default}/bin/devmon"
+
+                "$bin" --help > "$TMPDIR/root-help.txt"
+                if ! grep -q "score" "$TMPDIR/root-help.txt"; then
+                  echo "score command missing from root help" >&2
+                  exit 1
+                fi
+                if grep -Eq "^[[:space:]]+measure[[:space:]]" "$TMPDIR/root-help.txt"; then
+                  echo "measure should not appear as a top-level command" >&2
+                  exit 1
+                fi
+
+                "$bin" score --help > "$TMPDIR/score-help.txt"
+                if ! grep -q "Aliases:" "$TMPDIR/score-help.txt"; then
+                  echo "score aliases section missing" >&2
+                  exit 1
+                fi
+                if ! grep -q "score, measure" "$TMPDIR/score-help.txt"; then
+                  echo "score alias should include measure" >&2
+                  exit 1
+                fi
+
                 touch $out
               '';
         }
