@@ -65,6 +65,54 @@ Usable today:
   - defaults to the primary target scope and supports override with `--target`
   - returns `available=false` with a reason when no score entry exists yet
 
+## Agent Usage Model
+
+`devmon` is designed as a pull-based contract for coding agents.
+
+Recommended agent loop:
+
+1. Bootstrap a session:
+   - run `devmon start ... --format json`
+   - cache `sessionId`, `logDir`, `primaryTarget`, and `appURL`
+2. Observe runtime signals:
+   - stream `devmon logs --tail --format json --log-dir <logDir>`
+   - route by `source` + `level` (`server/error` for app failures, `browser/network/cdp` for runtime/CDP failures)
+3. Triage quickly:
+   - run `devmon errors --format json --limit 50 --log-dir <logDir>` before and after code edits
+   - compare newest error timestamps and sources
+4. Read or trigger performance scores:
+   - read current score via `devmon score --format json --log-dir <logDir>`
+   - if `available=false`, trigger ad hoc measurement with `devmon score --url <appURL> --format json --log-dir <logDir>`
+
+Machine-readable artifacts:
+
+- `session.json` (single object): session scope and primary target routing
+- `events.jsonl` (append-only): full timeline of log and score events
+
+Entry shape used by `logs --format json`:
+
+```json
+{
+  "timestamp": "2026-04-05T12:00:00Z",
+  "source": "server",
+  "level": "error",
+  "message": "[app] build failed"
+}
+```
+
+Score shape used by `score --format json`:
+
+```json
+{
+  "sessionId": "sess_...",
+  "scopeTarget": "app",
+  "available": true,
+  "metrics": { "fcp": 1200, "lcp": 1800, "cls": 0.03 },
+  "scores": { "fcp": 0.79, "lcp": 0.86, "cls": 0.98 },
+  "performance": 88
+}
+```
+
 Partially wired today:
 
 - root `--verbose` exists but does not currently change behavior
@@ -136,6 +184,7 @@ go run . logs --format json
 - `prek` runs format, lint, commit message validation, and pre-push verification
 - `justfile` is the single source of truth for local and CI verification commands
 - `nix flake check` validates packaging and Nix-side checks
+- flake checks include a CLI contract assertion (`score` top-level, `measure` alias only)
 - GitHub Actions runs Ubuntu Nix verification plus Linux/macOS/Windows Go build-test matrix coverage, secret scanning, and lockfile refresh automation
 
 ## Releases

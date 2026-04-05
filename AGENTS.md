@@ -40,6 +40,7 @@ nix flake check
 - score/ux: `score --json` は active session を読む。未計測時はエラー終了ではなく `available=false` を返し、multi-target では primary target を既定スコープにする
 - measure/ux: ad hoc 計測は `score --url` で行い、observer-based (`fcp`,`lcp`,`cls`) の fallback score を `kind=score` として JSONL に追記し、session metadata が無ければ `session.json` を作る
 - auto-measure/ux: `start` 実行中の自動測定は initial delay + quiet window + cooldown + run cap で間引き、CPU/load や MemAvailable 圧迫時は skip して後で再試行する
+- agent-loop/ux: agent は `start --format json` で `logDir` を取得し、`logs --tail --format json` と `errors --format json` で観測、`score --format json` を既定参照、必要時のみ `score --url` で能動計測する
 
 ## 未確定ドメイン（U）
 

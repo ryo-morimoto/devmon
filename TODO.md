@@ -114,3 +114,4 @@ Rules:
 - Added startup all-or-nothing behavior and runtime degraded behavior.
 - Added auto-measure orchestration in `start` with initial delay, quiet window, cooldown, run cap, failure backoff, and Linux system-pressure skip (`loadavg`/`MemAvailable`).
 - Added `start --auto-measure-profile` (`conservative`/`balanced`/`responsive`) for practical auto-measure tuning.
+- Added an explicit agent retrieval contract (`start` -> `logs/errors` -> `score` -> optional `score --url`) in docs and plan.

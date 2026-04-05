@@ -72,6 +72,22 @@ dev3000 は優れたコンセプトを持つが、バイナリサイズと機能
 - **トレースのストリーミング処理**: `EventDataCollected` チャンクを逐次パースし、RunTask 構造体とヒストグラムのみ保持。生の trace JSON は即座に破棄。メモリ上限 256MB + タイムアウト 30秒
 - **CLS は windowed 方式**: Lighthouse v8+ の "maximum session window with 1s gap, 5s cap" を採用。raw sum ではなく windowed CLS でスコアリングパラメータ (p10=0.1, med=0.25) と整合させる
 
+## Agent Retrieval Contract (v0)
+
+`devmon` の重要インターフェースは「agent がいつ、何を、どの順番で読むか」を固定すること。
+
+- Session bootstrap: `devmon start --format json` の結果から `sessionId`, `logDir`, `primaryTarget`, `appURL` を取得して保持
+- Runtime stream: `devmon logs --tail --format json --log-dir <logDir>` を長寿命購読し、`source`+`level` でイベントを分類
+- Error snapshot: `devmon errors --format json --log-dir <logDir>` を編集前後で比較し、回帰判定に使う
+- Score read: `devmon score --format json --log-dir <logDir>` で最新スコアを読む
+- Ad hoc score trigger: `available=false` かつ `appURL` が既知なら `devmon score --url <appURL> --format json --log-dir <logDir>` を実行して追記
+
+設計意図:
+
+- stdout を直接パースせず、`session.json` と `events.jsonl` の JSON 契約を一次データにする
+- score 未計測をエラーではなく状態 (`available=false`) として扱い、agent loop を止めない
+- 自動測定は補助、確定取得は `score --url` で能動トリガーできるようにする
+
 ## Open Questions
 
 ### Resolved During Planning
