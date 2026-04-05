@@ -1,0 +1,6 @@
+{
+  "name": "single-app",
+  "scripts": {
+    "dev": "echo single"
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "@acme/api",
+  "scripts": {
+    "dev": "echo api"
+  }
+}
