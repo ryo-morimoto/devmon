@@ -27,38 +27,62 @@ just verify
 Usable today:
 
 - `start`
-  - requires `--command`
-  - runs the command via the platform shell and persists JSONL logs under `~/.devmon/<project>/events.jsonl`
-  - attempts to launch Chromium via `chromedp.NewExecAllocator`
-  - keeps dev-server log capture alive even when browser launch or CDP monitoring fails
-  - when CDP attach succeeds, browser, network, and runtime events are written into the same log store
+  - starts one or more dev targets and persists JSONL logs under `~/.devmon/<project>/events.jsonl`
+  - supports explicit command mode (`--command`) and auto-detect mode (`scripts.dev` only)
+  - supports multi-target selection (`--target`, `--all`) with required `--primary` for multi-target sessions
+  - supports routing modes: `auto`, `portless`, `direct`
+  - startup policy is all-or-nothing with no retry; if any target exits before the startup window, the whole startup fails
+  - runtime observability failures (CDP attach/monitoring) are surfaced to stderr and logs without immediate process exit
+  - auto-detects CDP environment in this order: `--cdp`, `--cdp-port`, then owned browser launch
+  - runs low-frequency auto-measurement only after startup settles (initial delay + quiet window + cooldown + max-run cap)
+  - skips auto-measurement under system pressure (`/proc/loadavg`, `MemAvailable`) and retries later
+  - auto-measure behavior is tunable via `--auto-measure-profile` (`conservative`, `balanced`, `responsive`)
 - `attach`
   - requires `--cdp` with an existing browser WebSocket URL
   - attaches to an existing browser session and records browser, network, and runtime events into the log store
 - `doctor chrome`
   - launches the browser directly without `chromedp`
   - records raw browser stdout/stderr and whether `DevTools listening on ...` was emitted
+  - when available, includes `/json/version` metadata (`browser`, `protocolVersion`, `userAgent`, `webSocketDebuggerURL`)
+  - surfaces non-fatal metadata failures in `versionFetchError`
+  - optionally includes `/json/protocol` with `--include-protocol` and surfaces non-fatal failures in `protocolFetchError`
 - `doctor chromedp`
   - runs a minimal `chromedp.NewExecAllocator` reproducer
   - records `chrome`, `cdp`, and `cdp-browser` debug logs
   - reports whether `chromedp.Run` and CDP domain enablement succeeded
+  - when available, includes `/json/version` metadata (`browser`, `protocolVersion`, `userAgent`, `webSocketDebuggerURL`)
+  - surfaces non-fatal metadata failures in `versionFetchError`
+  - optionally includes `/json/protocol` with `--include-protocol` and surfaces non-fatal failures in `protocolFetchError`
 - `logs`
   - reads the persisted log snapshot in text or JSON form
+  - supports `--tail` to stream newly appended entries without replaying previously printed history
 - `errors`
   - filters persisted error entries from the same log store
+- `score`
+  - reads session metadata from `~/.devmon/<project>/session.json`
+  - reads the latest score entry for the active session from `events.jsonl`
+  - can run ad hoc measurement with `--url` (observer-based `fcp`, `lcp`, `cls`) and append `kind=score` to JSONL
+  - defaults to the primary target scope and supports override with `--target`
+  - returns `available=false` with a reason when no score entry exists yet
 
 Partially wired today:
 
 - root `--verbose` exists but does not currently change behavior
-- `start --port` is reserved for future readiness checks and is not used yet
-- `start --cdp-port` is reserved for future explicit CDP port binding and is not used yet
-- `logs --tail` is defined but the command currently returns a snapshot only
-- doctor output does not yet include `/json/version` or `/json/protocol` metadata
+- `start --port` is only used to synthesize `app_url` in direct mode when URL cannot be inferred
+- auto-measurement requires `app_url`; when direct routing is used without `--port`, auto-measurement is disabled
+- load/memory pressure gates currently rely on Linux `/proc` data and degrade gracefully on other platforms
+
+Current startup contract:
+
+- single target without `--primary` is allowed
+- multi-target startup requires `--primary`
+- startup retry is disabled by design
+- startup failure is all-or-nothing
+- runtime target failures degrade the session while any target remains alive
 
 Not implemented yet:
 
-- `measure`
-- `score`
+- trace-based metrics (`tbt`/`si`) in measure/scoring output
 
 Cross-platform behavior:
 
@@ -78,24 +102,34 @@ The main log sources emitted today are:
 
 ```bash
 go run . --help
-go run . start --command "npm run dev"
-DEVMON_CHROME_FLAGS="no-sandbox,disable-setuid-sandbox" go run . start --command "npm run dev"
+go run . start --command "npm run dev" --routing auto --format json
+go run . start --target @acme/web --target @acme/api --primary @acme/web --routing auto --format json
+go run . start --all --primary @acme/web --routing auto --format json
+go run . start --command "npm run dev" --routing direct --startup-timeout 10s
+go run . start --command "npm run dev" --routing direct --port 3000 --auto-measure-profile responsive
+DEVMON_CHROME_FLAGS="no-sandbox,disable-setuid-sandbox" go run . start --command "npm run dev" --routing portless
 DEVMON_CHROME_DISABLE_DEV_SHM=false go run . doctor chromedp --format json
 go run . doctor chrome --format json
 go run . doctor chromedp --format json
+go run . doctor chromedp --include-protocol --format json
 go run . attach --cdp ws://127.0.0.1:9222/devtools/browser/...
 go run . logs
+go run . logs --tail
 go run . errors
+go run . score --format json
+go run . score --url http://127.0.0.1:3000 --format json
+go run . score --target @acme/web --format json
 go run . logs --format json
 ```
 
 ## Linux And Containers
 
-- `start` and `doctor chromedp` already launch with `chromedp.DisableGPU`; do not remove that casually for Linux CI or container environments
+- `start` and `doctor chromedp` launch with `chromedp.DisableGPU`; do not remove that casually for Linux CI or container environments
 - `DEVMON_CHROME_FLAGS="no-sandbox,disable-setuid-sandbox"` is a compatibility fallback for restricted environments and is independent from `/dev/shm` tuning
 - `DEVMON_CHROME_DISABLE_DEV_SHM=false` is only for environments where `/dev/shm` is memory-backed and intentionally sized for Chromium
 - GPU, sandbox, and `/dev/shm` are separate knobs; evaluate them independently when debugging Linux or container startup issues
 - `headless=true` remains the default for CI, servers, and containers
+- with `--routing auto`, missing `portless` falls back to direct mode and surfaces a warning
 
 ## Quality Gates
 

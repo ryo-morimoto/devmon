@@ -10,23 +10,24 @@ deepened: 2026-04-03
 
 ## Overview
 
-dev3000 (Vercel Labs) のコンセプトを Go + chromedp で再実装する。devサーバーの起動・ログキャプチャ・Web Vitals自動計測・Lighthouseスコアリングを1コマンドで提供し、エージェントが `--json` で全情報を読める CLI ツールを作る。
+dev3000 (Vercel Labs) の「devサーバー起動→自動監視→構造化ログ→エージェントが読める」という中核価値を、不要機能を削ぎ落として Go で再構成する。`devmon` は agent 向けの server observability / debugging を最優先にし、`--json` でセッション状態を読める CLI を提供する。
 
 ブラウザ操作・監視UIは agent-browser に委譲し、devmon はサーバーログ統合 + CDP Tracing による性能計測に集中する。
 
 ## Problem Frame
 
-dev3000 は優れたコンセプト（devサーバー起動→自動監視→構造化ログ→エージェントが読める）を持つが、Bun スタンドアロンバイナリ (356MB) の NixOS パッケージング問題と、agent-browser との機能重複が課題。Go で再実装し、Nix `buildGoModule` でシングルバイナリを生成する。
+dev3000 は優れたコンセプトを持つが、バイナリサイズと機能過剰、NixOS パッケージング負荷、agent-browser との責務重複が課題だった。`devmon` では「サーバー起動/監視/診断」に絞り、browser 操作は agent-browser に任せる。port 競合は `portless` を主経路として解消する。
 
 ## Requirements Trace
 
-- R1. `devmon start <command>` でdevサーバーを起動し、stdout/stderrを構造化ログとしてキャプチャする
+- R1. `devmon start` で 1 つ以上の dev ターゲットを起動し、stdout/stderr を構造化ログとしてキャプチャする
 - R2. Chrome に CDP 接続し、コンソール・ネットワーク・エラーを自動監視する
 - R3. CDP Tracing で Web Vitals (FCP, LCP, CLS, TBT, Speed Index) を自動計測する
 - R4. Lighthouse の log-normal CDF アルゴリズムで Performance Score (0-100) を算出する
-- R5. `devmon logs --json`, `devmon errors`, `devmon score --json` でエージェントが情報を読める
+- R5. `devmon start/logs/errors/score --json` でエージェントがセッション情報を読める
 - R6. `devmon attach --cdp <url>` で agent-browser の既存セッションに接続して監視できる
-- R7. Nix `buildGoModule` でビルドし、dotfiles flake から消費できる
+- R7. `portless` を優先利用し、未導入環境では direct fallback できる
+- R8. Nix `buildGoModule` でビルドし、dotfiles flake から消費できる
 
 ## Scope Boundaries
 
@@ -34,8 +35,8 @@ dev3000 は優れたコンセプト（devサーバー起動→自動監視→構
 - MCP server 不要 — CLI のみ
 - ブラウザ操作不要 — agent-browser に委譲
 - 人間向け監視 UI 不要 — agent-browser dashboard に委譲
-- portless 統合不要 — 別ツールとして使用
-- exec で外部ツール (lighthouse, agent-browser) を呼び出さない — chromedp で CDP 直接接続
+- portless は起動経路の主経路として統合する。ただし未導入時は direct fallback を許可
+- exec で外部ツールを乱用しない。例外は `portless` の起動/URL解決のみ
 
 ## Context & Research
 
@@ -57,15 +58,17 @@ dev3000 は優れたコンセプト（devサーバー起動→自動監視→構
 
 ## Key Technical Decisions
 
-- **Go + chromedp (CDP 直接接続)**: exec で外部ツールを叩かない。chromedp でブラウザに直接接続し、全計測をプロセス内で完結させる。理由: 依存の最小化、エラーハンドリングの統一、パフォーマンス
+- **Go + chromedp (CDP 直接接続)**: browser 監視と計測は chromedp で完結させる。browser 操作は agent-browser に委譲する。理由: 責務分離と実装の単純化
 - **CDP Tracing ベースの TBT/Speed Index**: PerformanceObserver (Long Task API) は 1ms 精度・TTI 不在・バッファ 200 件制限で不正確。Tracing の RunTask イベントなら Lighthouse 同等精度を実現
 - **Lighthouse スコアリングの自前実装**: `math.Erfc` + 定数テーブル (~30行)。外部依存不要
 - **Speed Index は Phase 2 で検討**: 重み 10% に対してヒストグラム移植 (~200行) + JPEG デコード性能リスクが見合わない。Phase 1 では 4 メトリクス (FCP/LCP/CLS/TBT) で重みを再正規化してスコアリングする
 - **リポジトリ構成**: `github.com/ryo-morimoto/devmon` に flake.nix を持たせ、dotfiles から flake input として消費。banto/seiren パターン
 - **Cobra CLI**: subcommand パターン (`start`, `attach`, `logs`, `errors`, `score`)
 - **`CHROME_PATH` 環境変数**: NixOS の Home Manager session variables に既に設定済み。chromedp の ExecAllocator に渡す。wrapper不要
+- **portless-first routing**: `start` は `routing=auto` を既定とし、portless があれば優先利用する。見つからない場合は direct fallback して警告を出す
 - **IPC はファイルベース**: `devmon start` が JSONL を書き出し、`devmon logs/errors/score` が読む。別プロセス間でメモリ共有しない。`--tail` は `fsnotify` で実装
-- **監視階層の分離**: devサーバー (critical) と計測パイプライン (non-critical) を別 errgroup で管理。計測失敗はログに記録するがdevサーバーは停止しない
+- **起動失敗ポリシー**: startup retry はしない。startup window 内に任意ターゲットが落ちたら all-or-nothing でセッション失敗にする
+- **監視階層の分離**: devサーバー (critical) と observability パイプライン (non-critical) を分離。runtime の監視失敗は stderr+JSONL に記録するが即終了しない
 - **トレースのストリーミング処理**: `EventDataCollected` チャンクを逐次パースし、RunTask 構造体とヒストグラムのみ保持。生の trace JSON は即座に破棄。メモリ上限 256MB + タイムアウト 30秒
 - **CLS は windowed 方式**: Lighthouse v8+ の "maximum session window with 1s gap, 5s cap" を採用。raw sum ではなく windowed CLS でスコアリングパラメータ (p10=0.1, med=0.25) と整合させる
 
@@ -79,9 +82,9 @@ dev3000 は優れたコンセプト（devサーバー起動→自動監視→構
 ### Deferred to Implementation
 
 - **chromedp の Tracing.dataCollected の Value 型**: cdproto の型が `[]jsontext.Value` か `[]string` か — 実際にビルドして確認
-- **devサーバーの起動検出**: TCP polling (exponential backoff: 50ms→500ms) + HTTP GET で非5xxを確認。タイムアウトは `--startup-timeout` (default 30s) で設定可能
+- **multi-target の default 選択**: 自動検出で複数候補がある場合、`--target`/`--all` と `--primary` を必須化する
 - **ページ読み込み完了の判定**: adaptive settling — `Page.loadEventFired` 後に 500ms 間隔で PerformanceObserver メトリクスをポーリングし、LCP/CLS が2連続で安定したら完了。最大 10秒キャップ
-- **attach モードのターゲット選択**: CDP `/json/list` からURLが `localhost:{port}` にマッチするターゲットを選択。複数マッチ時は最新のタブを使用。ターゲット消失時は cleanly exit
+- **runtime のターゲット停止ポリシー**: 一部ターゲット停止時は degraded 継続、全ターゲット停止時のみ最終失敗扱いにする
 
 ## High-Level Technical Design
 
@@ -160,7 +163,7 @@ PerformanceObserver + CDP Tracing で FCP/LCP/CLS/TBT を計測し、Lighthouse 
 **Dependencies:** None
 
 **Files:**
-- Create: `main.go`, `cmd/root.go`, `cmd/start.go`, `cmd/attach.go`, `cmd/measure.go`, `cmd/logs.go`, `cmd/errors.go`, `cmd/score.go`
+- Create: `main.go`, `cmd/root.go`, `cmd/start.go`, `cmd/attach.go`, `cmd/logs.go`, `cmd/errors.go`, `cmd/score.go`
 - Create: `go.mod`, `go.sum`
 - Create: `flake.nix` (buildGoModule, wrapper不要 — CHROME_PATH はセッション変数で設定済み)
 - Test: N/A (scaffold)
@@ -495,7 +498,7 @@ PerformanceObserver + CDP Tracing で FCP/LCP/CLS/TBT を計測し、Lighthouse 
   9. 結果をログに記録
 - CDP コールバックパターン: `ListenBrowser`/`ListenTarget` 内でブロック禁止。buffered channel (cap 100+) にイベントを送り、consumer goroutine で処理
 - Tracing 失敗時のフォールバック: `tracing.Start` が CDP エラー (排他セッション競合等) を返した場合、PerformanceObserver のみのメトリクス (FCP/LCP/CLS) でスコア算出。TBT は N/A、スコアは 3 メトリクスで再正規化 (LCP:38, CLS:38, FCP:24)。JSON 出力に `"metrics_available": ["fcp","lcp","cls"]` フィールドを含め partial score を明示
-- **再計測メカニズム**: `devmon measure` サブコマンドで、実行中の devmon セッション (JSONL のプロジェクトディレクトリから CDP 接続情報を読み取り) に対して Tracing + スコアリングを再実行。エージェントのコード変更→HMR→再計測ワークフローに対応
+- **再計測メカニズム**: `devmon score --url` で ad hoc 計測を実行し、実行中の devmon セッションに対して Tracing + スコアリング結果を再追記する。エージェントのコード変更→HMR→再計測ワークフローに対応
 - `devmon score --wait` フラグ: スコアエントリが JSONL に書き込まれるまで fsnotify で待機 (タイムアウト付き)。計測中に `devmon score` を呼んだときに "not yet measured" ではなくブロッキング待機できる
 - SIGINT/SIGTERM → Chrome SIGTERM → devサーバー SIGTERM → Wait → SIGKILL → クリーンアップ
 
