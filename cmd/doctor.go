@@ -51,13 +51,17 @@ func newDoctorChromeCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
+			includeProtocol, err := cmd.Flags().GetBool("include-protocol")
+			if err != nil {
+				return err
+			}
 
 			ctx, stop := signal.NotifyContext(cmd.Context(), shutdownSignals()...)
 			defer stop()
 
 			stderrf(cmd, "logging to %s", store.Path())
 
-			result, err := chrome.Diagnose(ctx, store, headless, timeout)
+			result, err := chrome.Diagnose(ctx, store, headless, timeout, includeProtocol)
 			if err != nil {
 				appendErr := store.Append(logging.Entry{
 					Timestamp: time.Now().UTC(),
@@ -74,6 +78,7 @@ func newDoctorChromeCmd() *cobra.Command {
 
 	cmd.Flags().Bool("headless", true, "Launch Chromium in headless mode.")
 	cmd.Flags().Duration("timeout", 10*time.Second, "Maximum time to wait for Chromium startup diagnostics.")
+	cmd.Flags().Bool("include-protocol", false, "Include /json/protocol payload in JSON output.")
 	return cmd
 }
 
@@ -106,13 +111,17 @@ func newDoctorChromedpCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
+			includeProtocol, err := cmd.Flags().GetBool("include-protocol")
+			if err != nil {
+				return err
+			}
 
 			ctx, stop := signal.NotifyContext(cmd.Context(), shutdownSignals()...)
 			defer stop()
 
 			stderrf(cmd, "logging to %s", store.Path())
 
-			result, err := chrome.DiagnoseChromedp(ctx, store, headless, timeout)
+			result, err := chrome.DiagnoseChromedp(ctx, store, headless, timeout, includeProtocol)
 			if err != nil {
 				appendErr := store.Append(logging.Entry{
 					Timestamp: time.Now().UTC(),
@@ -132,5 +141,6 @@ func newDoctorChromedpCmd() *cobra.Command {
 
 	cmd.Flags().Bool("headless", true, "Launch Chromium in headless mode.")
 	cmd.Flags().Duration("timeout", 20*time.Second, "Maximum time to wait for chromedp allocator diagnostics.")
+	cmd.Flags().Bool("include-protocol", false, "Include /json/protocol payload in JSON output.")
 	return cmd
 }
