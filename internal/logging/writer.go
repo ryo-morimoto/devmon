@@ -1,7 +1,6 @@
 package logging
 
 import (
-	"bufio"
 	"bytes"
 	"time"
 )
@@ -51,22 +50,34 @@ func (w *LineWriter) Flush() error {
 }
 
 func (w *LineWriter) flushCompleteLines() error {
-	scanner := bufio.NewScanner(bytes.NewReader(w.buf.Bytes()))
+	buffer := w.buf.Bytes()
 	consumed := 0
 
-	for scanner.Scan() {
-		consumed += len(scanner.Bytes()) + 1
+	for consumed < len(buffer) {
+		relativeIdx := bytes.IndexByte(buffer[consumed:], '\n')
+		if relativeIdx < 0 {
+			break
+		}
+
+		lineEnd := consumed + relativeIdx
+		line := buffer[consumed:lineEnd]
+		if len(line) > 0 && line[len(line)-1] == '\r' {
+			line = line[:len(line)-1]
+		}
+
 		if err := w.Store.Append(Entry{
 			Timestamp: w.Now().UTC(),
 			Source:    w.Source,
 			Level:     w.Level,
-			Message:   scanner.Text(),
+			Message:   string(line),
 		}); err != nil {
 			return err
 		}
+
+		consumed = lineEnd + 1
 	}
 
-	remaining := append([]byte(nil), w.buf.Bytes()[consumed:]...)
+	remaining := append([]byte(nil), buffer[consumed:]...)
 	w.buf.Reset()
 	_, err := w.buf.Write(remaining)
 	return err
